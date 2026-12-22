@@ -1,0 +1,15 @@
+{
+  "name": "power-monitor",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Power and internet usage since boot",
+  "main": "main.js",
+  "desktopName": "local.PowerMonitor.desktop",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}

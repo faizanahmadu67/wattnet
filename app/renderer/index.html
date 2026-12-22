@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>Power Monitor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div><h1>Power Monitor</h1><p id="status" class="dim">Loading…</p></div>
+  <label class="rate">Price of 1 unit (Rs)<input id="rate" type="number" min="0" max="1000" step="0.5"></label>
+</header>
+
+<main>
+  <section class="cards">
+    <article class="card amber"><h3>Units since power on</h3><b id="units">—</b><small id="units-sub"></small></article>
+    <article class="card green"><h3>Cost</h3><b id="cost">—</b><small id="cost-sub"></small></article>
+    <article class="card red"><h3>Power right now</h3><b id="watts">—</b><small id="watts-sub"></small></article>
+    <article class="card blue"><h3>↓ Downloading</h3><b id="down">—</b><small id="down-sub"></small></article>
+    <article class="card violet"><h3>↑ Uploading</h3><b id="up">—</b><small id="up-sub"></small></article>
+  </section>
+
+  <section class="grid two">
+    <article class="panel"><h2>Power, last 15 minutes <span class="legend"><i class="c-amber"></i>Total <i class="c-blue"></i>CPU</span></h2><svg id="power-graph" class="graph"></svg></article>
+    <article class="panel"><h2>Internet speed, last 15 minutes <span class="legend"><i class="c-blue"></i>Download <i class="c-violet"></i>Upload</span></h2><svg id="net-graph" class="graph"></svg></article>
+  </section>
+
+  <section class="grid three">
+    <article class="panel"><h2>Where the power goes, last 15 minutes</h2><div class="donut"><svg id="donut" viewBox="0 0 120 120"></svg><ul id="donut-legend"></ul></div><p class="dim note" id="donut-total"></p></article>
+    <article class="panel"><h2>Internet data used, all time</h2><div class="donut"><svg id="data-donut" viewBox="0 0 120 120"></svg><ul id="data-legend"></ul></div><p class="dim note" id="data-total"></p></article>
+    <article class="panel"><h2>Battery</h2><div id="battery"></div></article>
+  </section>
+
+  <section class="grid two">
+    <article class="panel"><h2>Energy per hour</h2><svg id="hours-graph" class="graph"></svg></article>
+    <article class="panel"><h2>Data per hour <span class="legend"><i class="c-blue"></i>Download <i class="c-violet"></i>Upload</span></h2><svg id="data-hours-graph" class="graph"></svg></article>
+  </section>
+
+  <section class="grid three">
+    <article class="panel"><h2>Since power on</h2><table id="since"></table></article>
+    <article class="panel"><h2>At the average rate (wall)</h2><table id="forecast"></table></article>
+    <article class="panel"><h2>Programs <span class="dim">(estimate, CPU energy only)</span></h2><table id="apps"></table></article>
+  </section>
+
+  <section class="grid two">
+    <article class="panel"><h2>Hardware</h2><table id="hardware"></table></article>
+    <article class="panel"><h2>Previous power-ons</h2><table id="history"></table></article>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
