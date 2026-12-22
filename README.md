@@ -31,6 +31,15 @@ Your electricity bill counts units and your internet plan counts gigabytes, but 
 - **Terminal and tray:** `wattnet status`, plus a tray icon with current readings
 - **Private:** readings stay on your computer; the app sends nothing anywhere
 
+## Download
+
+| System | File | Status |
+|---|---|---|
+| Linux (Debian, Ubuntu, Mint) | `wattnet_<version>_amd64.deb` | Stable |
+| Windows 10 and 11 (64-bit) | `wattnet_<version>_setup.exe` | Beta |
+
+All files are on the [latest release](https://github.com/faizanahmadu67/wattnet/releases/latest) page, with SHA-256 checksums.
+
 ## Install on Linux
 
 Debian or Ubuntu based, 64-bit x86, with systemd.
@@ -59,7 +68,27 @@ sudo apt remove wattnet
 
 History stays in `/var/lib/wattnet`.
 
-## Command line
+## Install on Windows
+
+1. Download `wattnet_<version>_setup.exe` from the [latest release](https://github.com/faizanahmadu67/wattnet/releases/latest).
+2. Run it. The installer is not code signed, so Windows SmartScreen may warn you: choose **More info**, then **Run anyway**.
+3. WattNet starts with Windows and stays in the tray.
+
+Remove it from **Settings > Apps > Installed apps**.
+
+The Windows version is new and has been tested only on automated build machines. Please [report](https://github.com/faizanahmadu67/wattnet/issues) what you see on your PC.
+
+| Reading on Windows | Available |
+|---|---|
+| Internet speed and data | Yes |
+| Battery power, charge and health | On laptops that report it |
+| CPU and RAM power | Only on PCs with Windows "Energy Meter" counters |
+| Temperatures, fans, per program estimate | No |
+| Command line tool | No |
+
+Energy is counted while WattNet is running. A desktop PC without a battery or energy meter shows internet usage but no power figures.
+
+## Command line (Linux)
 
 ```text
 $ wattnet status
@@ -79,7 +108,7 @@ Source       platform sensor (psys)
 | `wattnet json` | Raw live data, for scripts |
 | `wattnet version` | Version |
 
-## How it measures
+## How it measures on Linux
 
 A systemd service (`linux/powerd.py`, standard library Python) samples once a second. It runs as root because Linux lets only root read the CPU energy counters, and it has no network access of its own.
 
@@ -102,18 +131,28 @@ cd wattnet
 bash linux/build-deb.sh          # creates dist/wattnet_<version>_amd64.deb
 ```
 
+On Windows:
+
+```powershell
+cd app
+npm ci
+npx electron-builder --win --config ../windows/electron-builder.yml
+```
+
 Tests:
 
 ```bash
 python3 -m unittest discover -s linux
+node --test windows/test/totals.test.js
 (cd app && npm test)
 ```
 
 ## Project layout
 
 ```text
-app/       desktop window (Electron)
-linux/     service, command line tool, packaging
+app/       desktop window (Electron), shared by both systems
+linux/     service, command line tool, .deb packaging
+windows/   readings collector, installer settings, tests
 docs/      screenshot and the scripts that make it
 .github/   tests and release builds
 ```
@@ -124,4 +163,12 @@ Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md
 
 ## License
 
-[MIT](LICENSE) © Faizan Ahmad
+WattNet is open source under the [MIT License](LICENSE). Copyright © 2026 Faizan Ahmad.
+
+| You may | You must | No warranty |
+|---|---|---|
+| Use it for personal or commercial work | Keep the copyright and license notice in copies | The software is provided "as is" |
+| Copy, change and share it | | The author is not liable for damages |
+| Sell it or include it in your own product | | |
+
+This table is a summary; the [LICENSE](LICENSE) file is the binding text. The app is built with [Electron](https://github.com/electron/electron), which is also MIT licensed.

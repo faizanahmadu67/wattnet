@@ -23,7 +23,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --title "WattNet $GITHUB_REF_NAME" --generate-notes --verify-tag || true
+          gh release create "$GITHUB_REF_NAME" --title "WattNet $GITHUB_REF_NAME" --verify-tag --notes "$(awk -v v="## ${GITHUB_REF_NAME#v}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md)" || true
           gh release upload "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS-linux.txt --clobber
   windows:
     needs: linux
