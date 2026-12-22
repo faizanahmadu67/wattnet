@@ -5,15 +5,19 @@ const path = require('path');
 const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage } = require('electron');
 const { calculate, breakdown, parseNet, allData } = require('./model');
 
+const WINDOWS = process.platform === 'win32';
 const arg = (name, fallback) => app.commandLine.getSwitchValue(name) || fallback;
 const LIVE = arg('live', '/run/wattnet/live.json');
-const STATE = arg('state-dir', '/var/lib/wattnet');
+const STATE = arg('state-dir', WINDOWS ? path.join(app.getPath('userData'), 'history') : '/var/lib/wattnet');
 const SHOT = arg('shot', '');          // save a picture of the window and quit
 const CONFIG = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'wattnet.json');
 
 const load = (file) => {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
 };
+// Linux has a system service that writes LIVE; on Windows the app collects the readings itself
+let collector = null;
+const readLive = () => (collector ? collector.live() : load(LIVE));
 const rate = () => Number((load(CONFIG) || {}).rate) || 0;
 
 // finished boots change rarely: parse a file again only when it was modified
@@ -47,9 +51,17 @@ const WINDOW_S = 15 * 60;
 const samples = [];  // [time, watts, cpu watts, download B/s, upload B/s]
 let previous = null;
 function sample() {
+  if (WINDOWS) {
+    const d = readLive();
+    if (!d) return;
+    samples.push([Date.now() / 1000, d.now.total_w || 0, d.now.domain_w.package || 0,
+      d.now.net_down_bps || 0, d.now.net_up_bps || 0]);
+    while (samples.length && samples[0][0] < Date.now() / 1000 - WINDOW_S) samples.shift();
+    return;
+  }
   let net = null;
   try { net = { ...parseNet(fs.readFileSync('/proc/net/dev', 'utf8')), at: process.hrtime.bigint() }; } catch { return; }
-  const data = load(LIVE);
+  const data = readLive();
   const now = data && Date.now() / 1000 - data.time < 10 ? data.now : null;
   if (previous) {
     const seconds = Number(net.at - previous.at) / 1e9;
@@ -62,7 +74,7 @@ function sample() {
 
 // fill the graphs from the service's 5-second history, so they are not empty after opening
 function seed() {
-  const t = load(LIVE)?.totals;
+  const t = readLive()?.totals;
   if (!t) return;
   const from = Date.now() / 1000 - WINDOW_S;
   const net = t.net_series || [];
@@ -76,11 +88,11 @@ function seed() {
 }
 
 ipcMain.handle('read', () => {
-  const data = load(LIVE);
-  if (!data) return { data: null, rate: rate() };
+  const data = readLive();
+  if (!data) return { data: null, rate: rate(), platform: process.platform };
   const finished = history(data.totals.boot_id);
   return {
-    data, samples, rate: rate(), age: Date.now() / 1000 - data.time,
+    data, samples, rate: rate(), platform: process.platform, age: Date.now() / 1000 - data.time,
     calc: calculate(data, rate()), slices: breakdown(data.totals.domain_wh),
     history: finished.slice(0, 15), allData: allData(data.totals, finished),
   };
@@ -110,7 +122,7 @@ function makeTray(show) {
       { label: text, enabled: false },
       { type: 'separator' },
       { label: 'Open WattNet', click: show },
-      { label: 'Quit (monitoring continues)', click: () => app.quit() },
+      { label: WINDOWS ? 'Quit (stops counting)' : 'Quit (monitoring continues)', click: () => app.quit() },
     ]));
   };
   tray.on('click', show);
@@ -119,10 +131,17 @@ function makeTray(show) {
 }
 
 app.whenReady().then(() => {
+  if (WINDOWS && !process.argv.some((a) => a.startsWith('--live='))) {
+    const source = app.isPackaged ? path.join(process.resourcesPath, 'windows') : path.join(__dirname, '..', 'windows', 'src');
+    collector = require(path.join(source, 'collector')).start(STATE);
+    app.on('will-quit', () => collector.stop());
+  }
+  // start with Windows, in the tray, so that energy is counted from power on
+  if (WINDOWS && app.isPackaged && !SHOT) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
   const win = new BrowserWindow({
     width: 1180, height: SHOT ? 1900 : 820, minWidth: 720, minHeight: 560,
     title: 'WattNet', backgroundColor: '#0b1020', autoHideMenuBar: true,
-    show: !SHOT,
+    show: !SHOT && !process.argv.includes('--hidden'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'), offscreen: Boolean(SHOT),
       contextIsolation: true, sandbox: true, nodeIntegration: false,

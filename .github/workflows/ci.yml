@@ -21,3 +21,24 @@ jobs:
       - run: bash linux/build-deb.sh
       - run: sudo apt-get update && sudo apt-get install -y ./dist/*.deb
       - run: sleep 8 && wattnet status
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test windows/test/totals.test.js
+      - run: node windows/test/smoke.js
+      - run: npm ci && npm test
+        working-directory: app
+        shell: bash
+      - run: npx electron-builder --win --config ../windows/electron-builder.yml
+        working-directory: app
+      - name: Start the built app once
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/win-unpacked/WattNet.exe -ArgumentList "--shot=$PWD/dist/shot.png" -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'the app did not finish' }
+          if (-not (Test-Path dist/shot.png)) { throw 'the app did not draw its window' }

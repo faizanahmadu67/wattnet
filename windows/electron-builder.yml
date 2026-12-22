@@ -1,0 +1,20 @@
+# run from app/:  npx electron-builder --win --config ../windows/electron-builder.yml
+appId: io.github.faizanahmadu67.wattnet
+productName: WattNet
+directories:
+  output: ../dist
+files:
+  - main.js
+  - preload.js
+  - model.js
+  - icon.png
+  - renderer/**
+extraResources:
+  - from: ../windows/src
+    to: windows
+win:
+  target: nsis
+  icon: icon.png
+nsis:
+  artifactName: wattnet_${version}_setup.${ext}
+publish: null

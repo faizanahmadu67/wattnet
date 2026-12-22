@@ -25,3 +25,25 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --title "WattNet $GITHUB_REF_NAME" --generate-notes --verify-tag || true
           gh release upload "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS-linux.txt --clobber
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test windows/test/totals.test.js
+      - run: node windows/test/smoke.js
+      - run: npm ci
+        working-directory: app
+      - run: npx electron-builder --win --config ../windows/electron-builder.yml
+        working-directory: app
+      - name: Add to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum *_setup.exe > SHA256SUMS-windows.txt
+          gh release upload "$GITHUB_REF_NAME" *_setup.exe SHA256SUMS-windows.txt --clobber

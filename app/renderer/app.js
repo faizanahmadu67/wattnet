@@ -151,14 +151,15 @@ function battery(now) {
 let last = null;
 function draw() {
   if (!last) return;
-  const { data, calc, rate, age, slices, history, samples, allData } = last;
+  const { data, calc, rate, age, slices, history, samples, allData, platform } = last;
+  const windows = platform === 'win32';
   if (document.activeElement !== $('rate')) $('rate').value = rate;
   if (!data) {
-    $('status').textContent = 'No data: the service is not running. Run: sudo systemctl start wattnet';
+    $('status').textContent = windows ? 'Starting…' : 'No data: the service is not running. Run: sudo systemctl start wattnet';
     return;
   }
   const { now, totals: t, hardware: hw } = data;
-  $('status').textContent = age > 30 ? 'Data is old. Check: sudo systemctl status wattnet' : `Live • ${now.source}`;
+  $('status').textContent = age > 30 ? (windows ? 'Data is old.' : 'Data is old. Check: sudo systemctl status wattnet') : `Live • ${now.source}`;
 
   $('units').textContent = calc.units.toFixed(4);
   $('units-sub').textContent = `${val(calc.estimate, 'Wh', 2)} (measured ${val(calc.measured, '', 1)} + estimated ${val(calc.extra, '', 1)})`;
