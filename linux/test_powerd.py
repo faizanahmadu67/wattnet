@@ -60,6 +60,18 @@ class PowerTest(unittest.TestCase):
         lg.step(snap(5, {"package": 100e6}, busy=100, procs={("1", "1"): ("a", 25)}))
         self.assertAlmostEqual(lg.t["apps_wh"]["a"], 25 / 3600)
 
+    def test_published_values_are_coarse(self):
+        self.assertEqual(powerd.coarse({"a": [1.23456, 7, "x", None]}, 1), {"a": [1.2, 7, "x", None]})
+
+    def test_program_list_is_limited(self):
+        lg = self.logger()
+        old = {(str(i), "1"): (f"p{i}", 0) for i in range(500)}
+        new = {key: (name, 1) for key, (name, _) in old.items()}
+        lg.step(snap(0, {"package": 0}, procs=old))
+        lg.step(snap(5, {"package": 500e6}, busy=500, procs=new))
+        self.assertLessEqual(len(lg.t["apps_wh"]), powerd.MAX_APPS)
+        self.assertAlmostEqual(sum(lg.t["apps_wh"].values()), 500 / 3600)
+
     def test_traffic(self):
         lg = self.logger()
         first = dict(snap(0, {}), net={"wlan0": (1000, 100)})

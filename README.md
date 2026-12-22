@@ -13,7 +13,7 @@
 
 </div>
 
-![WattNet dashboard showing power, cost, internet speed and battery](docs/screenshot.png)
+![The whole WattNet window: power, cost, internet data, battery, programs, hardware and history](docs/screenshot.png)
 
 <sub>Screenshot uses demo data.</sub>
 
@@ -174,6 +174,13 @@ docs/      screenshot and the scripts that make it
 ## Contributing
 
 Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Contact
+
+Made by **Faizan Ahmad** ([GitHub](https://github.com/faizanahmadu67)).
+
+- Questions, bugs and ideas: [open an issue](https://github.com/faizanahmadu67/wattnet/issues)
+- Security problems: see [SECURITY.md](SECURITY.md)
 
 ## License
 

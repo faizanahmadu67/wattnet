@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """WattNet command line: see usage in the terminal, or open the app."""
-import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,8 +11,17 @@ import urllib.request
 
 VERSION = "@VERSION@"
 APP = "/opt/wattnet/wattnet"
-RELEASE = "https://api.github.com/repos/faizanahmadu67/wattnet/releases/latest"
+DOWNLOADS = "https://github.com/faizanahmadu67/wattnet/releases/"
 LIVE = os.environ.get("WATTNET_LIVE", "/run/wattnet/live.json")
+# run as root: copy to a folder only root can write, check there, then install
+INSTALL = """set -e
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+chmod 755 "$dir"
+cp -- "$1" "$dir/wattnet.deb"
+echo "$2  $dir/wattnet.deb" | sha256sum -c - >/dev/null
+apt-get install -y "$dir/wattnet.deb"
+"""
 USAGE = """usage: wattnet [command]
 
   status    show power and internet used since power on (default)
@@ -52,31 +61,28 @@ def report(data):
 
 
 def update(check_only):
-    with urllib.request.urlopen(RELEASE, timeout=30) as res:
-        release = json.load(res)
-    latest = release["tag_name"].lstrip("v")
     number = lambda v: tuple(int(x) for x in v.split("."))
+    try:
+        with urllib.request.urlopen(DOWNLOADS + "latest/download/SHA256SUMS-linux.txt", timeout=30) as res:
+            text = res.read().decode()
+    except OSError as e:
+        sys.exit(f"Could not check for updates: {e}")
+    found = re.search(r"^([0-9a-f]{64})\s+(wattnet_(\d+\.\d+\.\d+)_amd64\.deb)$", text, re.M)
+    if not found:
+        sys.exit("The latest release has no package yet, try again in a few minutes")
+    sha, name, latest = found.groups()
     if number(latest) <= number(VERSION):
         print(f"wattnet {VERSION} is the latest version")
         return
     print(f"Version {latest} is available (installed: {VERSION})")
     if check_only:
         return
-    assets = {a["name"]: a["browser_download_url"] for a in release["assets"]}
-    name = f"wattnet_{latest}_amd64.deb"
-    if name not in assets or "SHA256SUMS-linux.txt" not in assets:
-        sys.exit("The files of this release are not ready yet, try again in a few minutes")
-    with urllib.request.urlopen(assets["SHA256SUMS-linux.txt"], timeout=30) as res:
-        sums = {line.split()[1]: line.split()[0] for line in res.read().decode().splitlines() if line.strip()}
     with tempfile.TemporaryDirectory() as folder:
-        os.chmod(folder, 0o755)
         path = os.path.join(folder, name)
         print(f"Downloading {name}…")
-        urllib.request.urlretrieve(assets[name], path)
-        with open(path, "rb") as f:
-            if hashlib.sha256(f.read()).hexdigest() != sums.get(name):
-                sys.exit("The download does not match its checksum")
-        sys.exit(subprocess.call(["sudo", "apt-get", "install", "-y", path]))
+        urllib.request.urlretrieve(f"{DOWNLOADS}download/v{latest}/{name}", path)
+        if subprocess.call(["sudo", "/bin/sh", "-c", INSTALL, "wattnet-update", path, sha]):
+            sys.exit("Update failed (wrong checksum, password or apt error)")
 
 
 def main():

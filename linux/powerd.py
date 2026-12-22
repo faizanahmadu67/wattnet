@@ -16,6 +16,7 @@ CHARGER_EFFICIENCY = 0.88  # assumed; used only for the wall socket estimate
 SERIES_STEP = 5         # seconds between stored graph points
 SERIES_LEN = 720        # one hour of graph points
 SAVE_EVERY = 30
+MAX_APPS = 200          # program names are chosen by users, so their list is limited
 # real network hardware: wired, Wi-Fi, mobile, USB and Bluetooth tethering. Loopback, Docker and VPN
 # tunnels are left out so the same bytes are not counted twice.
 NET_PREFIXES = ("en", "eth", "wl", "ww", "usb", "bnep")
@@ -279,8 +280,8 @@ class Logger:
         t["hours"][hour] = t["hours"].get(hour, 0) + wh
         stamp = round(time.time())
         if not t["series"] or stamp - t["series"][-1][0] >= SERIES_STEP:
-            t["series"] = (t["series"] + [[stamp, round(total, 2),
-                                           round(watts.get("package", 0), 2)]])[-SERIES_LEN:]
+            t["series"] = (t["series"] + [[stamp, round(total, 1),
+                                           round(watts.get("package", 0), 1)]])[-SERIES_LEN:]
 
     def traffic(self, prev, cur):
         """Add up downloaded and uploaded bytes. The counters are kept by the kernel, so
@@ -328,11 +329,28 @@ class Logger:
             j = package * d / scale
             self.t["apps_wh"][name] = self.t["apps_wh"].get(name, 0) + j / 3600
             self.now["apps_w"][name] = j / dt
+        totals = self.t["apps_wh"]
+        if len(totals) > MAX_APPS:  # fold the smallest into one row
+            small = sorted((n for n in totals if n != "other"), key=totals.get)[:len(totals) - MAX_APPS * 3 // 4]
+            rest = sum(totals.pop(n) for n in small)
+            totals["other"] = totals.get("other", 0) + rest
 
     def live(self):
         return {"time": time.time(), "uptime": self.m.uptime(), "interval": INTERVAL,
-                "efficiency": CHARGER_EFFICIENCY, "now": self.now,
-                "hardware": self.m.hardware(), "totals": self.t}
+                "efficiency": CHARGER_EFFICIENCY, "now": coarse(self.now, 1),
+                "hardware": self.m.hardware(), "totals": coarse(self.t, 2)}
+
+
+def coarse(value, digits):
+    """Round before publishing. Only root may read the CPU energy counters, because exact
+    readings can leak what other programs compute; every user can read our files."""
+    if isinstance(value, float):
+        return round(value, digits)
+    if isinstance(value, dict):
+        return {k: coarse(v, digits) for k, v in value.items()}
+    if isinstance(value, list):
+        return [coarse(v, digits) for v in value]
+    return value
 
 
 def write_json(path, data):
@@ -375,11 +393,11 @@ def main():
             logger.step(logger.snapshot())
             write_json(os.path.join(args.run_dir, "live.json"), logger.live())
             if time.monotonic() - last_save >= SAVE_EVERY:
-                write_json(saved, logger.t)
+                write_json(saved, coarse(logger.t, 2))
                 last_save = time.monotonic()
             time.sleep(INTERVAL)
     finally:
-        write_json(saved, logger.t)
+        write_json(saved, coarse(logger.t, 2))
 
 
 if __name__ == "__main__":

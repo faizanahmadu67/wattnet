@@ -6,11 +6,12 @@ const path = require('path');
 const { execFile, spawn } = require('child_process');
 
 const REPO = 'faizanahmadu67/wattnet';
-const API = `https://api.github.com/repos/${REPO}/releases/latest`;
+// Plain release downloads, not the GitHub API: the API allows only 60 requests an hour per address.
+const LATEST = `https://github.com/${REPO}/releases/latest/download/`;
 const DOWNLOADS = `https://github.com/${REPO}/releases/download/`;
 const PLATFORMS = {
-  linux: { file: /^wattnet_[\d.]+_amd64\.deb$/, sums: 'SHA256SUMS-linux.txt' },
-  win32: { file: /^wattnet_[\d.]+_setup\.exe$/, sums: 'SHA256SUMS-windows.txt' },
+  linux: { file: /^wattnet_(\d+\.\d+\.\d+)_amd64\.deb$/, sums: 'SHA256SUMS-linux.txt' },
+  win32: { file: /^wattnet_(\d+\.\d+\.\d+)_setup\.exe$/, sums: 'SHA256SUMS-windows.txt' },
 };
 
 // Runs as root. The file is copied to a folder only root can write and checked there,
@@ -31,27 +32,32 @@ function newer(a, b) {
 
 async function get(url, fetcher) {
   const res = await fetcher(url, { headers: { 'User-Agent': 'wattnet' } });
-  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(`GitHub answered ${res.status}`), { status: res.status });
   return res;
 }
 
+// the checksum file of the latest release names the package, and so its version
 async function check(current, platform, fetcher = fetch) {
-  const release = await (await get(API, fetcher)).json();
-  const version = String(release.tag_name || '').replace(/^v/, '');
-  if (!/^\d+\.\d+\.\d+$/.test(version) || !newer(version, current)) return { available: false, version: current };
+  const none = { available: false, version: current };
   const want = PLATFORMS[platform];
-  const asset = want && release.assets.find((a) => want.file.test(a.name));
-  const sums = want && release.assets.find((a) => a.name === want.sums);
-  // the files are still being built for a few minutes after a release appears
-  if (!asset || !sums) return { available: false, version: current };
-  if (![asset, sums].every((a) => a.browser_download_url.startsWith(DOWNLOADS))) throw new Error('Unexpected download address');
-  return { available: true, version, name: asset.name, url: asset.browser_download_url, sumsUrl: sums.browser_download_url };
+  if (!want) return none;
+  let sums;
+  try {
+    sums = await (await get(LATEST + want.sums, fetcher)).text();
+  } catch (e) {
+    if (e.status === 404) return none;  // the files are still being built
+    throw e;
+  }
+  for (const [sha, name] of sums.split('\n').map((l) => l.trim().split(/\s+\*?/))) {
+    const version = want.file.exec(name || '')?.[1];
+    if (version && /^[0-9a-f]{64}$/.test(sha) && newer(version, current)) {
+      return { available: true, version, name, sha, url: `${DOWNLOADS}v${version}/${name}` };
+    }
+  }
+  return none;
 }
 
 async function download(info, dir, onProgress = () => {}, fetcher = fetch) {
-  const sums = await (await get(info.sumsUrl, fetcher)).text();
-  const line = sums.split('\n').map((l) => l.trim().split(/\s+\*?/)).find((l) => l[1] === info.name);
-  if (!line) throw new Error('No checksum for this file');
   const res = await get(info.url, fetcher);
   const size = Number(res.headers.get('content-length')) || 0;
   fs.mkdirSync(dir, { recursive: true });
@@ -70,7 +76,7 @@ async function download(info, dir, onProgress = () => {}, fetcher = fetch) {
     fs.closeSync(out);
   }
   const sha = hash.digest('hex');
-  if (sha !== line[0]) {
+  if (sha !== info.sha) {
     fs.rmSync(file, { force: true });
     throw new Error('The download does not match its checksum');
   }
@@ -86,7 +92,7 @@ function install(platform, { file, sha }) {
       child.on('spawn', () => { child.unref(); resolve(); });
       return;
     }
-    execFile('pkexec', ['/bin/sh', '-c', INSTALL_SCRIPT, 'wattnet-update', file, sha], (error, _out, stderr) => {
+    execFile('/usr/bin/pkexec', ['/bin/sh', '-c', INSTALL_SCRIPT, 'wattnet-update', file, sha], (error, _out, stderr) => {
       if (!error) resolve();
       else if (error.code === 126) reject(new Error('Cancelled: the password was not given'));
       else reject(new Error(stderr.trim().split('\n').pop() || error.message));

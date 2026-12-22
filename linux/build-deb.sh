@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds dist/wattnet_<version>_amd64.deb. Run first:  (cd app && npm ci && npx install-electron)
 set -euo pipefail
+umask 022
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$ROOT/app/package.json")"
 DIST="$ROOT/app/node_modules/electron/dist"
@@ -50,6 +51,10 @@ set -e
 # Electron's sandbox helper has to belong to root
 chmod 4755 /opt/wattnet/chrome-sandbox
 if [ -d /run/systemd/system ]; then
+    # a unit left by an old source install would hide the packaged one
+    if grep -qs /usr/local/lib/wattnet /etc/systemd/system/wattnet.service; then
+        rm -f /etc/systemd/system/wattnet.service
+    fi
     # a source install of the same app under its earlier name: stop it and keep its history
     if [ -f /etc/systemd/system/power-monitor.service ]; then
         systemctl disable --now power-monitor || true

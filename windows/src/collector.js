@@ -6,6 +6,8 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { newTotals, step, CHARGER_EFFICIENCY } = require('./totals');
 
+// the full path: a bare name would also be looked for in the app's own folder
+const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const INTERVAL = 2;
 const SAVE_EVERY = 30;
 
@@ -45,7 +47,7 @@ function start(dir) {
   };
 
   const run = () => {
-    child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    child = spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
       '-File', path.join(__dirname, 'sampler.ps1'), '-Interval', String(INTERVAL)], { windowsHide: true });
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (text) => {

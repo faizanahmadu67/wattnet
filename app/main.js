@@ -196,7 +196,7 @@ app.whenReady().then(() => {
   // start with Windows, in the tray, so that energy is counted from power on
   if (WINDOWS && app.isPackaged && !SHOT) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
   const win = new BrowserWindow({
-    width: 1180, height: SHOT ? 1900 : 820, minWidth: 720, minHeight: 560,
+    width: SHOT ? 2360 : 1180, height: SHOT ? 3800 : 820, useContentSize: Boolean(SHOT), enableLargerThanScreen: true, minWidth: 720, minHeight: 560,
     title: 'WattNet', backgroundColor: '#0b1020', autoHideMenuBar: true,
     show: !SHOT && !process.argv.includes('--hidden'),
     webPreferences: {
@@ -227,6 +227,11 @@ app.whenReady().then(() => {
   if (SHOT) {
     win.webContents.on('dom-ready', () => win.webContents.insertCSS('::-webkit-scrollbar { display: none }'));
     win.webContents.once('did-finish-load', () => setTimeout(async () => {
+      win.webContents.setZoomFactor(2);  // twice the pixels, for a sharp picture
+      await new Promise((done) => setTimeout(done, 500));
+      const height = await win.webContents.executeJavaScript('Math.ceil(document.querySelector("main").getBoundingClientRect().bottom) + 22');
+      win.setContentSize(2360, height * 2);
+      await new Promise((done) => setTimeout(done, 1500));
       fs.writeFileSync(SHOT, (await win.webContents.capturePage()).toPNG());
       app.quit();
     }, 1500));
