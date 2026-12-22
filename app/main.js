@@ -163,6 +163,7 @@ app.whenReady().then(() => {
     win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
   }
   if (SHOT) {
+    win.webContents.on('dom-ready', () => win.webContents.insertCSS('::-webkit-scrollbar { display: none }'));
     win.webContents.once('did-finish-load', () => setTimeout(async () => {
       fs.writeFileSync(SHOT, (await win.webContents.capturePage()).toPNG());
       app.quit();
