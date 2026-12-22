@@ -7,6 +7,7 @@ files:
   - main.js
   - preload.js
   - model.js
+  - updater.js
   - icon.png
   - renderer/**
 extraResources:

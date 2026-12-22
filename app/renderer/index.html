@@ -12,6 +12,15 @@
   <label class="rate">Price of 1 unit (Rs)<input id="rate" type="number" min="0" max="1000" step="0.5"></label>
 </header>
 
+<div id="updates" class="updates">
+  <span id="version" class="dim"></span>
+  <span id="update-text" role="status"></span>
+  <button id="update-install" hidden>Install update</button>
+  <button id="update-check" class="quiet">Check for updates</button>
+  <label><input type="checkbox" id="autoCheck"> Check automatically</label>
+  <label><input type="checkbox" id="autoInstall"> Install automatically</label>
+</div>
+
 <main>
   <section class="cards">
     <article class="card amber"><h3>Units since power on</h3><b id="units">—</b><small id="units-sub"></small></article>

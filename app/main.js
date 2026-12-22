@@ -2,7 +2,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, Notification } = require('electron');
+const updater = require('./updater');
 const { calculate, breakdown, parseNet, allData } = require('./model');
 
 const WINDOWS = process.platform === 'win32';
@@ -18,7 +19,12 @@ const load = (file) => {
 // Linux has a system service that writes LIVE; on Windows the app collects the readings itself
 let collector = null;
 const readLive = () => (collector ? collector.live() : load(LIVE));
-const rate = () => Number((load(CONFIG) || {}).rate) || 0;
+const settings = () => ({ rate: 0, autoCheck: true, autoInstall: false, ...load(CONFIG) });
+const rate = () => Number(settings().rate) || 0;
+function saveSettings(change) {
+  fs.mkdirSync(path.dirname(CONFIG), { recursive: true });
+  fs.writeFileSync(CONFIG, JSON.stringify({ ...settings(), ...change }));
+}
 
 // finished boots change rarely: parse a file again only when it was modified
 const cache = new Map();
@@ -87,12 +93,61 @@ function seed() {
   }
 }
 
+// updates: idle, checking, current, available, downloading, installing or error
+let update = { status: 'idle' };
+let found = null;       // the release that can be installed
+let announced = '';     // notify and auto-install once per version
+const updateState = () => ({ ...update, installed: app.getVersion(), ...settings() });
+const busy = () => ['checking', 'downloading', 'installing'].includes(update.status);
+
+async function checkForUpdate() {
+  if (busy()) return;
+  update = { status: 'checking' };
+  try {
+    const info = await updater.check(app.getVersion(), process.platform);
+    found = info.available ? info : null;
+    update = found ? { status: 'available', version: found.version } : { status: 'current' };
+  } catch (e) {
+    update = { status: 'error', message: `Could not check for updates: ${e.message}` };
+    return;
+  }
+  if (!found || announced === found.version) return;
+  announced = found.version;
+  if (settings().autoInstall) await installUpdate();
+  else if (Notification.isSupported()) {
+    new Notification({ title: `WattNet ${found.version} is available`, body: 'Open WattNet to install it.' }).show();
+  }
+}
+
+async function installUpdate() {
+  if (!found || busy()) return;
+  const { version } = found;
+  update = { status: 'downloading', version, progress: 0 };
+  try {
+    const file = await updater.download(found, path.join(app.getPath('userData'), 'update'), (progress) => { update.progress = progress; });
+    update = { status: 'installing', version };
+    await updater.install(process.platform, file);
+    // the Windows installer starts the new version itself
+    if (!WINDOWS) app.relaunch({ execPath: '/opt/wattnet/wattnet', args: [] });
+    app.quit();
+  } catch (e) {
+    update = { status: 'error', version, message: `Update failed: ${e.message}` };
+  }
+}
+
+// only an installed app can replace itself
+ipcMain.handle('update-check', () => (app.isPackaged ? checkForUpdate() : undefined));
+ipcMain.handle('update-install', () => (app.isPackaged ? installUpdate() : undefined));
+ipcMain.handle('update-setting', (_event, name, value) => {
+  if (name === 'autoCheck' || name === 'autoInstall') saveSettings({ [name]: Boolean(value) });
+});
+
 ipcMain.handle('read', () => {
   const data = readLive();
-  if (!data) return { data: null, rate: rate(), platform: process.platform };
+  if (!data) return { data: null, rate: rate(), platform: process.platform, update: updateState() };
   const finished = history(data.totals.boot_id);
   return {
-    data, samples, rate: rate(), platform: process.platform, age: Date.now() / 1000 - data.time,
+    data, samples, rate: rate(), platform: process.platform, update: updateState(), age: Date.now() / 1000 - data.time,
     calc: calculate(data, rate()), slices: breakdown(data.totals.domain_wh),
     history: finished.slice(0, 15), allData: allData(data.totals, finished),
   };
@@ -101,8 +156,7 @@ ipcMain.handle('read', () => {
 ipcMain.handle('rate', (_event, value) => {
   const n = Number(value);
   if (!(n >= 0 && n <= 1000)) return;
-  fs.mkdirSync(path.dirname(CONFIG), { recursive: true });
-  fs.writeFileSync(CONFIG, JSON.stringify({ rate: n }));
+  saveSettings({ rate: n });
 });
 
 if (!SHOT && !app.requestSingleInstanceLock()) app.quit();
@@ -122,6 +176,9 @@ function makeTray(show) {
       { label: text, enabled: false },
       { type: 'separator' },
       { label: 'Open WattNet', click: show },
+      found
+        ? { label: `Install update ${found.version}`, click: () => { show(); installUpdate(); } }
+        : { label: 'Check for updates', click: () => { show(); checkForUpdate(); }, enabled: app.isPackaged },
       { label: WINDOWS ? 'Quit (stops counting)' : 'Quit (monitoring continues)', click: () => app.quit() },
     ]));
   };
@@ -161,6 +218,11 @@ app.whenReady().then(() => {
     makeTray(show);
     // the close button only hides the window
     win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
+  }
+  if (!SHOT && app.isPackaged) {
+    const auto = () => { if (settings().autoCheck) checkForUpdate(); };
+    setTimeout(auto, 10_000);
+    setInterval(auto, 6 * 3600 * 1000);
   }
   if (SHOT) {
     win.webContents.on('dom-ready', () => win.webContents.insertCSS('::-webkit-scrollbar { display: none }'));

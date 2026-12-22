@@ -148,9 +148,25 @@ function battery(now) {
   }
 }
 
+function updates(u) {
+  const text = {
+    idle: '', checking: 'Checking…', current: 'You have the latest version.',
+    available: `Version ${u.version} is available.`, downloading: `Downloading ${u.version}: ${u.progress}%`,
+    installing: `Installing ${u.version}…`, error: u.message,
+  }[u.status];
+  $('version').textContent = `Version ${u.installed}`;
+  if ($('update-text').textContent !== text) $('update-text').textContent = text;
+  $('updates').classList.toggle('new', u.status === 'available');
+  $('update-install').hidden = !(u.status === 'available' || (u.status === 'error' && u.version));
+  $('update-check').disabled = ['checking', 'downloading', 'installing'].includes(u.status);
+  $('autoCheck').checked = u.autoCheck;
+  $('autoInstall').checked = u.autoInstall;
+}
+
 let last = null;
 function draw() {
   if (!last) return;
+  updates(last.update);
   const { data, calc, rate, age, slices, history, samples, allData, platform } = last;
   const windows = platform === 'win32';
   if (document.activeElement !== $('rate')) $('rate').value = rate;
@@ -221,6 +237,11 @@ async function refresh() {
   try { last = await window.monitor.read(); draw(); } catch (e) { console.error(e); $('status').textContent = 'Could not read the data.'; }
 }
 $('rate').addEventListener('change', async (e) => { await window.monitor.setRate(e.target.value); refresh(); });
+$('update-check').addEventListener('click', async () => { await window.monitor.checkUpdate(); refresh(); });
+$('update-install').addEventListener('click', () => window.monitor.installUpdate());
+for (const name of ['autoCheck', 'autoInstall']) {
+  $(name).addEventListener('change', async (e) => { await window.monitor.setUpdateSetting(name, e.target.checked); refresh(); });
+}
 window.addEventListener('resize', draw);
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 1000);

@@ -29,7 +29,8 @@ Your electricity bill counts units and your internet plan counts gigabytes, but 
 - **Per program estimate:** which programs used the CPU energy
 - **History:** totals of earlier power-ons, forecast for a day or a month
 - **Terminal and tray:** `wattnet status`, plus a tray icon with current readings
-- **Private:** readings stay on your computer; the app sends nothing anywhere
+- **Updates:** checks GitHub for new versions and installs them from inside the app
+- **Private:** readings stay on your computer; the only connection the app makes is to GitHub, to look for updates
 
 ## Download
 
@@ -88,6 +89,18 @@ The Windows version is new and has been tested only on automated build machines.
 
 Energy is counted while WattNet is running. A desktop PC without a battery or energy meter shows internet usage but no power figures.
 
+## Updates
+
+WattNet looks for a new version when it starts and every six hours. The bar at the top of the window has:
+
+- **Check for updates** and **Install update** buttons
+- **Check automatically** (on by default)
+- **Install automatically** (off by default)
+
+A download is installed only if it matches the SHA-256 checksum published with the release. Linux asks for your password to install; Windows installs silently and restarts the app. On Linux you can also run `wattnet update`.
+
+Version 1.1.0 and older have no updater: install 1.2.0 once by hand.
+
 ## Command line (Linux)
 
 ```text
@@ -105,6 +118,7 @@ Source       platform sensor (psys)
 |---|---|
 | `wattnet` / `wattnet status` | Summary since power on |
 | `wattnet gui` | Open the window |
+| `wattnet update` | Install the latest version (`--check` only looks) |
 | `wattnet json` | Raw live data, for scripts |
 | `wattnet version` | Version |
 

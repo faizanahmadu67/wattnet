@@ -17,7 +17,7 @@ cp -r "$DIST/." "$PKG/opt/wattnet/"
 mv "$PKG/opt/wattnet/electron" "$PKG/opt/wattnet/wattnet"
 rm -f "$PKG/opt/wattnet/resources/default_app.asar"
 mkdir -p "$PKG/opt/wattnet/resources/app/renderer"
-cp "$ROOT"/app/{package.json,main.js,preload.js,model.js,icon.png} "$PKG/opt/wattnet/resources/app/"
+cp "$ROOT"/app/{package.json,main.js,preload.js,model.js,updater.js,icon.png} "$PKG/opt/wattnet/resources/app/"
 cp "$ROOT"/app/renderer/* "$PKG/opt/wattnet/resources/app/renderer/"
 
 install -m 644 "$ROOT/linux/powerd.py" "$PKG/usr/lib/wattnet/powerd.py"

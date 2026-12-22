@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """WattNet command line: see usage in the terminal, or open the app."""
+import hashlib
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import time
+import urllib.request
 
 VERSION = "@VERSION@"
 APP = "/opt/wattnet/wattnet"
+RELEASE = "https://api.github.com/repos/faizanahmadu67/wattnet/releases/latest"
 LIVE = os.environ.get("WATTNET_LIVE", "/run/wattnet/live.json")
 USAGE = """usage: wattnet [command]
 
   status    show power and internet used since power on (default)
   gui       open the WattNet window
+  update    install the latest version (--check only looks)
   json      print the raw live data
   version   print the version"""
 
@@ -45,10 +51,40 @@ def report(data):
     return "\n".join(f"{k:<13}{v}" for k, v in lines)
 
 
+def update(check_only):
+    with urllib.request.urlopen(RELEASE, timeout=30) as res:
+        release = json.load(res)
+    latest = release["tag_name"].lstrip("v")
+    number = lambda v: tuple(int(x) for x in v.split("."))
+    if number(latest) <= number(VERSION):
+        print(f"wattnet {VERSION} is the latest version")
+        return
+    print(f"Version {latest} is available (installed: {VERSION})")
+    if check_only:
+        return
+    assets = {a["name"]: a["browser_download_url"] for a in release["assets"]}
+    name = f"wattnet_{latest}_amd64.deb"
+    if name not in assets or "SHA256SUMS-linux.txt" not in assets:
+        sys.exit("The files of this release are not ready yet, try again in a few minutes")
+    with urllib.request.urlopen(assets["SHA256SUMS-linux.txt"], timeout=30) as res:
+        sums = {line.split()[1]: line.split()[0] for line in res.read().decode().splitlines() if line.strip()}
+    with tempfile.TemporaryDirectory() as folder:
+        os.chmod(folder, 0o755)
+        path = os.path.join(folder, name)
+        print(f"Downloading {name}…")
+        urllib.request.urlretrieve(assets[name], path)
+        with open(path, "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() != sums.get(name):
+                sys.exit("The download does not match its checksum")
+        sys.exit(subprocess.call(["sudo", "apt-get", "install", "-y", path]))
+
+
 def main():
     command = sys.argv[1] if len(sys.argv) > 1 else "status"
     if command in ("version", "--version"):
         print(f"wattnet {VERSION}")
+    elif command == "update":
+        update("--check" in sys.argv[2:])
     elif command == "gui":
         os.execv(APP, [APP] + sys.argv[2:])
     elif command in ("status", "json"):

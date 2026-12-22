@@ -20,7 +20,9 @@ jobs:
         working-directory: app
       - run: bash linux/build-deb.sh
       - run: sudo apt-get update && sudo apt-get install -y ./dist/*.deb
-      - run: sleep 8 && wattnet status
+      - run: sleep 8 && wattnet status && wattnet update --check
+      - name: Update from the published release
+        run: sudo apt-get remove -y wattnet && node app/verify-release.js
   windows:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -36,6 +38,8 @@ jobs:
         shell: bash
       - run: npx electron-builder --win --config ../windows/electron-builder.yml
         working-directory: app
+      - name: Download and verify the published release
+        run: node app/verify-release.js
       - name: Start the built app once
         shell: pwsh
         run: |
