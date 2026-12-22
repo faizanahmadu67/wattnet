@@ -72,6 +72,28 @@ class PowerTest(unittest.TestCase):
         self.assertLessEqual(len(lg.t["apps_wh"]), powerd.MAX_APPS)
         self.assertAlmostEqual(sum(lg.t["apps_wh"].values()), 500 / 3600)
 
+    def test_memory_and_intel_graphics(self):
+        with tempfile.TemporaryDirectory() as root:
+            files = {"proc/meminfo": "MemTotal: 1000 kB\nMemAvailable: 400 kB\n",
+                     "sys/class/drm/card1/device/vendor": "0x8086\n",
+                     "sys/class/drm/card1/gt/gt0/rc6_residency_ms": "5000\n"}
+            for name, text in files.items():
+                os.makedirs(os.path.dirname(os.path.join(root, name)), exist_ok=True)
+                with open(os.path.join(root, name), "w") as f:
+                    f.write(text)
+            m = powerd.Machine(root)
+            self.assertEqual(m.memory()["used"], 600 * 1024)
+            first = {"mono": 0, "gpus": m.gpus()}
+            later = {"mono": 2, "gpus": [{**first["gpus"][0], "idle_ms": 6500}]}
+            self.assertEqual(powerd.gpu_usage(first, later)[0]["percent"], 25)
+
+    def test_empty_machine(self):
+        with tempfile.TemporaryDirectory() as root:
+            m = powerd.Machine(root)
+            self.assertEqual((m.memory(), m.gpus(), m.rapl(), m.network()), (None, [], {}, {}))
+            m.hardware()
+            m.power_supply()
+
     def test_traffic(self):
         lg = self.logger()
         first = dict(snap(0, {}), net={"wlan0": (1000, 100)})

@@ -25,6 +25,7 @@ Your electricity bill counts units and your internet plan counts gigabytes, but 
 
 - **Live readings:** power draw in watts, download and upload speed, 15 minute graphs
 - **Since power on:** units (kWh) used, cost at your own rate (shown in Rs), data downloaded and uploaded
+- **CPU, GPU and RAM:** live usage and a 15 minute graph (NVIDIA, AMD, Intel)
 - **Battery:** charge, health, cycles, time left
 - **Per program estimate:** which programs used the CPU energy
 - **History:** totals of earlier power-ons, forecast for a day or a month
@@ -40,6 +41,8 @@ Your electricity bill counts units and your internet plan counts gigabytes, but 
 | Windows 10 and 11 (64-bit) | `wattnet_<version>_setup.exe` | Beta |
 
 All files are on the [latest release](https://github.com/faizanahmadu67/wattnet/releases/latest) page, with SHA-256 checksums.
+
+WattNet runs on 64-bit x86 computers. A reading your hardware or driver does not provide is shown as not available. ARM computers and non Debian based Linux systems are not supported yet.
 
 ## Install on Linux
 
@@ -82,6 +85,7 @@ The Windows version is new and has been tested only on automated build machines.
 | Reading on Windows | Available |
 |---|---|
 | Internet speed and data | Yes |
+| CPU, RAM and GPU usage | Yes (GPU needs Windows 10 1709 or newer drivers) |
 | Battery power, charge and health | On laptops that report it |
 | CPU and RAM power | Only on PCs with Windows "Energy Meter" counters |
 | Temperatures, fans, per program estimate | No |

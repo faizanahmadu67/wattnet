@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, Notification } = require('electron');
 const updater = require('./updater');
+const nvidia = require('./nvidia');
 const { calculate, breakdown, parseNet, allData } = require('./model');
 
 const WINDOWS = process.platform === 'win32';
@@ -18,7 +19,16 @@ const load = (file) => {
 };
 // Linux has a system service that writes LIVE; on Windows the app collects the readings itself
 let collector = null;
-const readLive = () => (collector ? collector.live() : load(LIVE));
+let nvidiaGpus = [];
+function readLive() {
+  const data = collector ? collector.live() : load(LIVE);
+  if (data && !WINDOWS && nvidiaGpus.length) data.now = { ...data.now, gpus: [...(data.now.gpus || []), ...nvidiaGpus] };
+  return data;
+}
+// highest of all cards, for the graph
+const busiest = (now) => Math.max(0, ...(now?.gpus || []).map((g) => g.percent || 0));
+const ramPercent = (now) => (now?.ram?.total ? 100 * now.ram.used / now.ram.total : 0);
+const usage = (now) => [now?.cpu_percent || 0, busiest(now), ramPercent(now)];
 const settings = () => ({ rate: 0, autoCheck: true, autoInstall: false, ...load(CONFIG) });
 const rate = () => Number(settings().rate) || 0;
 function saveSettings(change) {
@@ -61,7 +71,7 @@ function sample() {
     const d = readLive();
     if (!d) return;
     samples.push([Date.now() / 1000, d.now.total_w || 0, d.now.domain_w.package || 0,
-      d.now.net_down_bps || 0, d.now.net_up_bps || 0]);
+      d.now.net_down_bps || 0, d.now.net_up_bps || 0, ...usage(d.now)]);
     while (samples.length && samples[0][0] < Date.now() / 1000 - WINDOW_S) samples.shift();
     return;
   }
@@ -72,7 +82,7 @@ function sample() {
   if (previous) {
     const seconds = Number(net.at - previous.at) / 1e9;
     samples.push([Date.now() / 1000, now?.total_w || 0, now?.domain_w?.package || 0,
-      Math.max(net.rx - previous.rx, 0) / seconds, Math.max(net.tx - previous.tx, 0) / seconds]);
+      Math.max(net.rx - previous.rx, 0) / seconds, Math.max(net.tx - previous.tx, 0) / seconds, ...usage(now)]);
     while (samples.length && samples[0][0] < Date.now() / 1000 - WINDOW_S) samples.shift();
   }
   previous = net;
@@ -84,12 +94,18 @@ function seed() {
   if (!t) return;
   const from = Date.now() / 1000 - WINDOW_S;
   const net = t.net_series || [];
-  let i = 0;
-  for (const [time, watts, cpu] of t.series) {
+  const use = t.usage_series || [];
+  let i = 0, u = 0;
+  const power = new Map(t.series.map(([time, watts, cpu]) => [time, [watts, cpu]]));
+  const times = [...new Set([...power.keys(), ...use.map((r) => r[0])])].sort((a, b) => a - b);
+  for (const time of times) {
+    const [watts, cpu] = power.get(time) || [0, 0];
     if (time < from) continue;
     while (i + 1 < net.length && net[i + 1][0] <= time) i += 1;
     const n = net[i] && Math.abs(net[i][0] - time) <= 10 ? net[i] : [0, 0, 0];
-    samples.push([time, watts, cpu, n[1], n[2]]);
+    while (u + 1 < use.length && use[u + 1][0] <= time) u += 1;
+    const load = use[u] && Math.abs(use[u][0] - time) <= 10 ? use[u].slice(1) : [null, null, null];
+    samples.push([time, watts, cpu, n[1], n[2], ...load]);
   }
 }
 
@@ -211,11 +227,18 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   const show = () => { win.show(); win.restore(); win.focus(); };
   app.on('second-instance', show);
+  if (!WINDOWS && !SHOT) {
+    const poll = () => nvidia.read((gpus) => { nvidiaGpus = gpus; });
+    poll();
+    // only while someone is looking
+    setInterval(() => { if (win.isVisible()) poll(); }, 3000);
+  }
   seed();
   sample();
   setInterval(sample, 1000);
   if (!SHOT) {
-    makeTray(show);
+    // some desktops have no tray; the window still works without it
+    try { makeTray(show); } catch (e) { console.error(e); }
     // the close button only hides the window
     win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
   }

@@ -4,6 +4,7 @@
 
 **New features** (since 1.1.0)
 
+- CPU, GPU and RAM usage on Linux and Windows, with a 15 minute graph
 - Check for updates and install them from the app, on Linux and Windows
 - Optional automatic installation
 - `wattnet update` command on Linux

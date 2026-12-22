@@ -24,10 +24,15 @@ totals = {
     "series": series, "net_rx": 3_420_000_000, "net_tx": 410_000_000, "net_last": {},
     "net_hours": {hour(i): [int(5e8 * abs(math.sin(i + 1))), int(6e7 * abs(math.cos(i)))] for i in range(6)},
     "net_series": net,
+    "usage_series": [[t, round(16 + 12 * abs(math.sin(i / 19)) + 5 * abs(math.sin(i / 3)), 1),
+                      round(30 * abs(math.sin(i / 41)), 1), round(55 + 6 * math.sin(i / 90), 1)]
+                     for i, t in enumerate(stamps)],
 }
 live = {
     "time": now + 5, "uptime": 21600, "interval": 1, "efficiency": 0.88, "totals": totals,
-    "now": {"ac": True, "total_w": 19.4, "wall_w": 24.1, "source": "platform sensor (psys)", "cpu_percent": 14.0,
+    "now": {"ac": True, "ram": {"used": 9.4e9, "total": 16.4e9, "swap_used": 1.1e9, "swap_total": 8.6e9},
+            "gpus": [{"name": "Intel graphics", "percent": 18, "mem_used": None, "mem_total": None},
+                     {"name": "NVIDIA GeForce RTX", "percent": 34, "mem_used": 1.2e9, "mem_total": 6.4e9}], "total_w": 19.4, "wall_w": 24.1, "source": "platform sensor (psys)", "cpu_percent": 14.0,
             "domain_w": {"package": 7.9}, "apps_w": {"firefox": 2.4, "code": 1.1}, "net_interfaces": ["wlan0"],
             "batteries": [{"name": "BAT0", "status": "Charging", "percent": 76, "watts": 14.2, "volts": 12.4,
                            "now_wh": 41.0, "full_wh": 54.0, "design_wh": 60.0, "cycles": 112, "charge_limit": 80}]},

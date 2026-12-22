@@ -8,6 +8,7 @@ import os
 import signal
 import sys
 import time
+import traceback
 
 INTERVAL = 1            # seconds between samples
 MAX_GAP = 60            # a longer gap is not trusted (the counters may have wrapped twice)
@@ -134,6 +135,41 @@ class Machine:
             "load": load,
         }
 
+    def memory(self):
+        """RAM and swap in bytes; None if the kernel does not say."""
+        values = {}
+        for line in read(self.p("/proc/meminfo"), "").split("\n"):
+            name, _, rest = line.partition(":")
+            if rest.split():
+                values[name] = int(rest.split()[0]) * 1024
+        if "MemTotal" not in values or "MemAvailable" not in values:
+            return None
+        return {"used": values["MemTotal"] - values["MemAvailable"], "total": values["MemTotal"],
+                "swap_used": values.get("SwapTotal", 0) - values.get("SwapFree", 0),
+                "swap_total": values.get("SwapTotal", 0)}
+
+    def gpus(self):
+        """Intel and AMD graphics. AMD reports how busy it is; for Intel only the time asleep is
+        known ("idle_ms"). NVIDIA is read by the app, its driver has no such files."""
+        out = []
+        for card in sorted(glob.glob(self.p("/sys/class/drm/card[0-9]*"))):
+            if "-" in os.path.basename(card):  # a screen connector, not a card
+                continue
+            vendor = read(card + "/device/vendor")
+            if vendor not in ("0x8086", "0x1002"):
+                continue
+            idle = None
+            for name in ("gt/gt0/rc6_residency_ms", "power/rc6_residency_ms",
+                         "device/tile0/gt0/gtidle/idle_residency_ms"):
+                idle = num(f"{card}/{name}")
+                if idle is not None:
+                    break
+            out.append({"name": "Intel graphics" if vendor == "0x8086" else "AMD graphics",
+                        "card": os.path.basename(card), "percent": num(card + "/device/gpu_busy_percent"),
+                        "idle_ms": idle, "mem_used": num(card + "/device/mem_info_vram_used"),
+                        "mem_total": num(card + "/device/mem_info_vram_total")})
+        return out
+
     def network(self):
         """{interface: (bytes received, bytes sent)} since the interface appeared.
         Read through PID 1: the service runs with PrivateNetwork, so its own view is empty."""
@@ -172,6 +208,22 @@ def counter_delta(new, old, wrap):
     return new - old if new >= old else new + wrap - old
 
 
+def gpu_usage(prev, cur):
+    """The cards of this reading, with busy time worked out from idle time where needed."""
+    before = {g["card"]: g for g in (prev or {}).get("gpus", [])}
+    out = []
+    for card in cur.get("gpus", []):
+        percent = card["percent"]
+        old = before.get(card["card"], {}).get("idle_ms")
+        if percent is None and old is not None and card["idle_ms"] is not None:
+            ms = (cur["mono"] - prev["mono"]) * 1000
+            if ms > 0 and card["idle_ms"] >= old:
+                percent = max(0.0, min(100.0, 100 * (1 - (card["idle_ms"] - old) / ms)))
+        out.append({"name": card["name"], "percent": percent,
+                    "mem_used": card["mem_used"], "mem_total": card["mem_total"]})
+    return out
+
+
 def system_power(domain_watts, batteries):
     """Best available figure for the whole laptop: (watts, where it comes from)."""
     draining = [b["watts"] for b in batteries if b["status"] == "Discharging" and b["watts"]]
@@ -196,6 +248,7 @@ def new_totals(boot_id, uptime):
         "min_w": None, "max_w": None, "max_at": None,
         "hours": {}, "apps_wh": {}, "series": [],
         "net_rx": 0, "net_tx": 0, "net_last": {}, "net_hours": {}, "net_series": [],
+        "usage_series": [],
     }
 
 
@@ -213,7 +266,7 @@ class Logger:
             "boot": time.clock_gettime(time.CLOCK_BOOTTIME),  # keeps running
             "rapl": self.m.rapl(), "ac": ac, "batteries": batteries,
             "cpu": self.m.cpu_ticks(), "procs": self.m.process_ticks(),
-            "net": self.m.network(),
+            "net": self.m.network(), "ram": self.m.memory(), "gpus": self.m.gpus(),
         }
 
     def step(self, cur):
@@ -222,8 +275,10 @@ class Logger:
                     "total_w": None, "wall_w": None, "source": "waiting for second sample",
                     "cpu_percent": None, "apps_w": {},
                     "net_down_bps": None, "net_up_bps": None,
-                    "net_interfaces": sorted(cur.get("net", {}))}
+                    "net_interfaces": sorted(cur.get("net", {})),
+                    "ram": cur.get("ram"), "gpus": gpu_usage(prev, cur)}
         self.traffic(prev, cur)
+        self.usage(prev, cur)
         if prev is None:
             return
         t = self.t
@@ -314,6 +369,21 @@ class Logger:
             if not t["net_series"] or stamp - t["net_series"][-1][0] >= SERIES_STEP:
                 t["net_series"] = (t["net_series"] + [[stamp, round(down), round(up)]])[-SERIES_LEN:]
 
+    def usage(self, prev, cur):
+        """CPU, busiest GPU and RAM in percent, kept for the graph."""
+        if prev is None or "cpu" not in cur:
+            return
+        ticks = cur["cpu"][1] - prev["cpu"][1]
+        if ticks <= 0:
+            return
+        ram = self.now["ram"]
+        row = [round(time.time()), round(100 * (cur["cpu"][0] - prev["cpu"][0]) / ticks, 1),
+               round(max((g["percent"] or 0 for g in self.now["gpus"]), default=0), 1),
+               round(100 * ram["used"] / ram["total"], 1) if ram and ram["total"] else 0]
+        series = self.t["usage_series"]
+        if not series or row[0] - series[-1][0] >= SERIES_STEP:
+            self.t["usage_series"] = (series + [row])[-SERIES_LEN:]
+
     def apps(self, prev, cur, busy, joules, dt):
         """Estimate: split the CPU energy between programs by their CPU time."""
         package = sum(j for k, j in joules.items() if k.startswith("package"))
@@ -390,11 +460,15 @@ def main():
     last_save = 0.0
     try:
         while True:
-            logger.step(logger.snapshot())
-            write_json(os.path.join(args.run_dir, "live.json"), logger.live())
-            if time.monotonic() - last_save >= SAVE_EVERY:
-                write_json(saved, coarse(logger.t, 2))
-                last_save = time.monotonic()
+            try:
+                logger.step(logger.snapshot())
+                write_json(os.path.join(args.run_dir, "live.json"), logger.live())
+                if time.monotonic() - last_save >= SAVE_EVERY:
+                    write_json(saved, coarse(logger.t, 2))
+                    last_save = time.monotonic()
+            except Exception:  # odd hardware or a vanished file must not stop the service
+                traceback.print_exc()
+                time.sleep(10)
             time.sleep(INTERVAL)
     finally:
         write_json(saved, coarse(logger.t, 2))

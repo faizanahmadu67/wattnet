@@ -13,7 +13,7 @@ function newTotals(now, uptime) {
     untracked_start_s: uptime, tracked_s: 0, sleep_s: 0, gap_s: 0, sleep_battery_wh: 0,
     total_wh: 0, wall_wh: 0, domain_wh: {}, ac_s: 0, ac_wh: 0, battery_s: 0, battery_wh: 0, charged_wh: 0,
     min_w: null, max_w: null, max_at: null, hours: {}, apps_wh: {}, series: [],
-    net_rx: 0, net_tx: 0, net_last: {}, net_hours: {}, net_series: [],
+    net_rx: 0, net_tx: 0, net_last: {}, net_hours: {}, net_series: [], usage_series: [],
   };
 }
 
@@ -41,6 +41,24 @@ function domains(meters) {
     if (key && watts > 0 && watts <= MAX_WATTS) out[key] = (out[key] || 0) + watts;
   }
   return out;
+}
+
+function memory(r) {
+  if (!r || !(r.totalKb > 0)) return null;
+  return {
+    used: (r.totalKb - r.freeKb) * 1024, total: r.totalKb * 1024,
+    swap_used: Math.max(r.pageTotalKb - r.pageFreeKb, 0) * 1024 || 0, swap_total: (r.pageTotalKb || 0) * 1024,
+  };
+}
+
+// Windows does not tie the counters to card names, so names are used only when the numbers match
+function graphics(cards, names) {
+  const list = [].concat(cards || []).filter((c) => c);
+  const known = [].concat(names || []).filter((n) => n);
+  return list.map((c, i) => ({
+    name: list.length === known.length ? known[i] : `Graphics ${i + 1}`,
+    percent: c.percent, mem_used: c.memUsed, mem_total: null,
+  }));
 }
 
 function systemPower(watts, batteries) {
@@ -87,11 +105,14 @@ function step(t, previous, sample, now) {
 
   const current = {
     ac, batteries, domain_w: watts, total_w: total, wall_w: null, source, cpu_percent: sample.cpu,
-    apps_w: {}, net_down_bps: null, net_up_bps: null, net_interfaces: Object.keys(sample.net || {}).sort(),
+    apps_w: {}, ram: memory(sample.ram), gpus: graphics(sample.gpus, sample.gpuNames), net_down_bps: null, net_up_bps: null, net_interfaces: Object.keys(sample.net || {}).sort(),
   };
   if (dt !== null && dt > MAX_GAP) t.sleep_s += dt;
   if (!awake) return current;
 
+  const busiest = Math.max(0, ...current.gpus.map((g) => g.percent || 0));
+  const ramPercent = current.ram ? 100 * current.ram.used / current.ram.total : 0;
+  t.usage_series = push(t.usage_series, [Math.round(now), current.cpu_percent || 0, busiest, ramPercent]);
   current.net_down_bps = liveRx / dt;
   current.net_up_bps = liveTx / dt;
   t.net_series = push(t.net_series, [Math.round(now), Math.round(liveRx / dt), Math.round(liveTx / dt)]);

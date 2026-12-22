@@ -35,6 +35,11 @@
     <article class="panel"><h2>Internet speed, last 15 minutes <span class="legend"><i class="c-blue"></i>Download <i class="c-violet"></i>Upload</span></h2><svg id="net-graph" class="graph"></svg></article>
   </section>
 
+  <section class="grid two">
+    <article class="panel"><h2>CPU, GPU and RAM, last 15 minutes <span class="legend"><i class="c-green"></i>CPU <i class="c-violet"></i>GPU <i class="c-blue"></i>RAM</span></h2><svg id="usage-graph" class="graph"></svg></article>
+    <article class="panel"><h2>Usage right now</h2><div id="usage"></div></article>
+  </section>
+
   <section class="grid three">
     <article class="panel"><h2>Where the power goes, last 15 minutes</h2><div class="donut"><svg id="donut" viewBox="0 0 120 120"></svg><ul id="donut-legend"></ul></div><p class="dim note" id="donut-total"></p></article>
     <article class="panel"><h2>Internet data used, all time</h2><div class="donut"><svg id="data-donut" viewBox="0 0 120 120"></svg><ul id="data-legend"></ul></div><p class="dim note" id="data-total"></p></article>

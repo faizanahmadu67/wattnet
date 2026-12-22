@@ -18,6 +18,8 @@ const timer = setInterval(() => {
     console.log(JSON.stringify(data.now, null, 2));
     assert.ok(data.now.net_interfaces.length > 0, 'no network adapter read');
     assert.strictEqual(typeof data.now.net_down_bps, 'number');
+    assert.ok(data.now.ram && data.now.ram.total > 0, 'memory not read');
+    assert.ok(Array.isArray(data.now.gpus));
     collector.stop();
     assert.ok(fs.readdirSync(dir).some((n) => n.startsWith('boot-')), 'totals not saved');
     process.exit(0);

@@ -5,6 +5,8 @@ $ErrorActionPreference = 'SilentlyContinue'
 # Energy Meter counters exist only on some PCs (CPU and RAM power, no admin needed)
 $meterClass = (Get-CimClass -ClassName 'Win32_PerfFormattedData_*EnergyMeter*' | Select-Object -First 1).CimClassName
 
+$gpuNames = @(Get-CimInstance -ClassName Win32_VideoController | ForEach-Object { $_.Name })
+
 while ($true) {
     $net = @{}
     foreach ($a in Get-NetAdapter -Physical) {
@@ -20,7 +22,30 @@ while ($true) {
     if ($meterClass) {
         foreach ($m in Get-CimInstance -ClassName $meterClass) { $meters[$m.Name] = [double]$m.Power }
     }
+    $os = Get-CimInstance -ClassName Win32_OperatingSystem
+    # one row per process and engine: add up each engine, then take the busiest engine of each card
+    $engines = @{}
+    foreach ($e in Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine) {
+        if ($e.Name -match 'luid_(0x\w+_0x\w+)_phys_\d+_eng_(\d+)') {
+            $engines["$($Matches[1])|$($Matches[2])"] += [double]$e.UtilizationPercentage
+        }
+    }
+    $busy = @{}
+    foreach ($key in $engines.Keys) {
+        $card = $key.Split('|')[0]
+        $busy[$card] = [math]::Max([double]$busy[$card], [math]::Min($engines[$key], 100))
+    }
+    $gpus = @()
+    foreach ($m in Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory) {
+        if ($m.Name -match 'luid_(0x\w+_0x\w+)') {
+            $gpus += @{ percent = [double]$busy[$Matches[1]]; memUsed = [double]$m.DedicatedUsage + [double]$m.SharedUsage }
+        }
+    }
     $sample = @{
+        ram = @{ totalKb = [double]$os.TotalVisibleMemorySize; freeKb = [double]$os.FreePhysicalMemory
+                 pageTotalKb = [double]$os.SizeStoredInPagingFiles; pageFreeKb = [double]$os.FreeSpaceInPagingFiles }
+        gpus = $gpus
+        gpuNames = $gpuNames
         net = $net
         cpu = [double]$cpu.PercentProcessorTime
         meters = $meters

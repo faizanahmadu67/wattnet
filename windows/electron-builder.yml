@@ -8,6 +8,7 @@ files:
   - preload.js
   - model.js
   - updater.js
+  - nvidia.js
   - icon.png
   - renderer/**
 extraResources:

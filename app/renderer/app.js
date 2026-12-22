@@ -123,6 +123,28 @@ function recentTotals(samples) {
   return sum;
 }
 
+function usage(now) {
+  const box = $('usage');
+  box.replaceChildren();
+  const row = (name, percent, detail) => {
+    const head = el('div', { className: 'meter-head' }, box);
+    el('span', { textContent: name }, head);
+    el('b', { textContent: detail }, head);
+    const bar = el('div', { className: 'bar' }, box);
+    const fill = svg('svg', {}, bar);
+    svg('rect', { width: `${Math.min(Math.max(percent || 0, 0), 100)}%`, height: '100%', fill: percent > 90 ? COLOR.red : COLOR.green }, fill);
+  };
+  row('CPU', now.cpu_percent, val(now.cpu_percent, '%', 0));
+  const r = now.ram;
+  if (r?.total) row('RAM', 100 * r.used / r.total, `${bytes(r.used)} of ${bytes(r.total)}`);
+  if (r?.swap_total) row('Swap', 100 * r.swap_used / r.swap_total, `${bytes(r.swap_used)} of ${bytes(r.swap_total)}`);
+  for (const g of now.gpus || []) {
+    const memory = g.mem_used === null || g.mem_used === undefined ? '' : `  •  ${bytes(g.mem_used)}${g.mem_total ? ` of ${bytes(g.mem_total)}` : ''}`;
+    row(g.name, g.percent, `${val(g.percent, '%', 0)}${memory}`);
+  }
+  if (!(now.gpus || []).length) el('p', { className: 'dim', textContent: 'No graphics usage reported on this computer.' }, box);
+}
+
 function battery(now) {
   const box = $('battery');
   box.replaceChildren();
@@ -203,6 +225,8 @@ function draw() {
   $('donut-total').textContent = `Since power on: ${val(calc.measured, 'Wh', 2)} (${slices.map((x) => `${x.name.split(',')[0]} ${x.wh.toFixed(1)}`).join(', ')})`;
   $('data-total').textContent = allData.since === null ? '' : `Counted since ${when(allData.since)}. Wi-Fi, LAN cable and tethering.`;
   battery(now);
+  usage(now);
+  lines('usage-graph', samples.filter((s) => s[5] !== null), [[5, COLOR.green], [6, COLOR.violet], [7, COLOR.blue]], (v) => `${v.toFixed(0)}%`, 87);
 
   const recent = (o) => Object.entries(o || {}).sort().slice(-24);
   bars('hours-graph', recent(t.hours).map(([hour, wh]) => ({ hour, values: [wh] })), [COLOR.amber], (v) => `${v.toFixed(0)} Wh`);

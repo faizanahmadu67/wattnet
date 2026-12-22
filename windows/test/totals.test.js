@@ -29,6 +29,15 @@ test('traffic since boot is counted once and speed only between readings', () =>
   assert.deepStrictEqual([t.net_rx, t.net_tx], [3000, 300]);
 });
 
+test('memory and graphics are passed on, and missing ones are fine', () => {
+  const t = newTotals(1000, 100);
+  const now = step(t, null, { ram: { totalKb: 100, freeKb: 40 }, gpus: [{ percent: 7, memUsed: 5 }], gpuNames: 'Card' }, 1000);
+  assert.strictEqual(now.ram.used, 60 * 1024);
+  assert.deepStrictEqual(now.gpus, [{ name: 'Card', percent: 7, mem_used: 5, mem_total: null }]);
+  const empty = step(t, 1000, {}, 1002);
+  assert.deepStrictEqual([empty.ram, empty.gpus, empty.total_w], [null, [], null]);
+});
+
 test('a long silence is sleep, not energy', () => {
   const t = newTotals(1000, 100);
   step(t, null, { battery }, 1000);

@@ -43,12 +43,19 @@ def watts(n):
     return "not available" if n is None else f"{n:.1f} W"
 
 
+def percent(n):
+    return "not available" if n is None else f"{n:.0f}%"
+
+
 def report(data):
     now, t = data["now"], data["totals"]
     up = int(data["uptime"])
     lines = [
         ("Uptime", f"{up // 3600}h {up % 3600 // 60:02d}m"),
         ("Power now", watts(now.get("total_w"))),
+        ("CPU", percent(now.get("cpu_percent"))),
+        *([("RAM", f"{size(now['ram']['used'])} of {size(now['ram']['total'])}")] if now.get("ram") else []),
+        *[("GPU", f"{percent(g.get('percent'))}  {g['name']}") for g in now.get("gpus", [])],
         ("Energy used", f"{t['total_wh']:.1f} Wh measured"),
         ("Downloaded", size(t.get("net_rx", 0))),
         ("Uploaded", size(t.get("net_tx", 0))),

@@ -23,6 +23,11 @@ jobs:
       - run: bash linux/build-deb.sh
       - run: sudo apt-get update && sudo apt-get install -y ./dist/*.deb
       - run: sleep 8 && wattnet status && wattnet update --check
+      - name: Start the installed app once
+        run: |
+          sudo apt-get install -y xvfb
+          timeout 90 xvfb-run -a wattnet gui --shot="$RUNNER_TEMP/shot.png"
+          test -s "$RUNNER_TEMP/shot.png"
       - name: Update from the published release
         run: sudo apt-get remove -y wattnet && node app/verify-release.js
   windows:

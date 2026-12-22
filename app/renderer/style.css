@@ -53,3 +53,6 @@ button { background: var(--green); color: var(--bg); border: 1px solid var(--gre
 button.quiet { background: transparent; color: var(--text); border-color: var(--line); }
 button:disabled { opacity: .5; cursor: default; }
 button:focus-visible { outline: 2px solid var(--blue); }
+.meter-head { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+.meter-head span { color: var(--dim); }
+#usage .bar { height: 8px; margin: 5px 0 11px; }
