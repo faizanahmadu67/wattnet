@@ -1,5 +1,5 @@
 """Power logger: samples the hardware energy counters, adds them up for the current
-boot and writes /run/power-monitor/live.json for the app. Runs as root because
+boot and writes /run/wattnet/live.json for the app. Runs as root because
 Linux lets only root read the RAPL energy counters. Standard library only."""
 import argparse
 import glob
@@ -357,8 +357,8 @@ def load_totals(path, boot_id, uptime):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--state-dir", default="/var/lib/power-monitor")
-    ap.add_argument("--run-dir", default="/run/power-monitor")
+    ap.add_argument("--state-dir", default="/var/lib/wattnet")
+    ap.add_argument("--run-dir", default="/run/wattnet")
     args = ap.parse_args()
     for d in (args.state_dir, args.run_dir):
         os.makedirs(d, exist_ok=True)

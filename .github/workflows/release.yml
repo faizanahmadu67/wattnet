@@ -1,0 +1,27 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check that the tag matches the version
+        run: test "v$(node -p 'require("./app/package.json").version')" = "$GITHUB_REF_NAME"
+      - run: python3 -m unittest discover -s linux
+      - run: npm ci && npm test && npx install-electron
+        working-directory: app
+      - run: bash linux/build-deb.sh
+      - run: cd dist && sha256sum *.deb > SHA256SUMS-linux.txt
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "WattNet $GITHUB_REF_NAME" --generate-notes --verify-tag || true
+          gh release upload "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS-linux.txt --clobber

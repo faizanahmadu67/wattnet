@@ -154,11 +154,11 @@ function draw() {
   const { data, calc, rate, age, slices, history, samples, allData } = last;
   if (document.activeElement !== $('rate')) $('rate').value = rate;
   if (!data) {
-    $('status').textContent = 'No data: the service is not running. Run: sudo systemctl start power-monitor';
+    $('status').textContent = 'No data: the service is not running. Run: sudo systemctl start wattnet';
     return;
   }
   const { now, totals: t, hardware: hw } = data;
-  $('status').textContent = age > 30 ? 'Data is old. Check: sudo systemctl status power-monitor' : `Live • ${now.source}`;
+  $('status').textContent = age > 30 ? 'Data is old. Check: sudo systemctl status wattnet' : `Live • ${now.source}`;
 
   $('units').textContent = calc.units.toFixed(4);
   $('units-sub').textContent = `${val(calc.estimate, 'Wh', 2)} (measured ${val(calc.measured, '', 1)} + estimated ${val(calc.extra, '', 1)})`;
@@ -169,9 +169,9 @@ function draw() {
   const counted = t.net_rx !== undefined;  // false while the old service is still running
   const live = samples[samples.length - 1];
   $('down').textContent = speed(live?.[3]);
-  $('down-sub').textContent = counted ? `${bytes(t.net_rx)} since power on` : 'run install.sh to count traffic';
+  $('down-sub').textContent = counted ? `${bytes(t.net_rx)} since power on` : 'not counted yet';
   $('up').textContent = speed(live?.[4]);
-  $('up-sub').textContent = counted ? `${bytes(t.net_tx)} since power on` : 'run install.sh to count traffic';
+  $('up-sub').textContent = counted ? `${bytes(t.net_tx)} since power on` : 'not counted yet';
 
   lines('power-graph', samples, [[1, COLOR.amber], [2, COLOR.blue]], (v) => `${v.toFixed(0)} W`, 10);
   lines('net-graph', samples, [[3, COLOR.blue], [4, COLOR.violet]], speed, 1000);

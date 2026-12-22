@@ -6,10 +6,10 @@ const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage } = require('electr
 const { calculate, breakdown, parseNet, allData } = require('./model');
 
 const arg = (name, fallback) => app.commandLine.getSwitchValue(name) || fallback;
-const LIVE = arg('live', '/run/power-monitor/live.json');
-const STATE = arg('state-dir', '/var/lib/power-monitor');
+const LIVE = arg('live', '/run/wattnet/live.json');
+const STATE = arg('state-dir', '/var/lib/wattnet');
 const SHOT = arg('shot', '');          // save a picture of the window and quit
-const CONFIG = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'power-monitor.json');
+const CONFIG = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'wattnet.json');
 
 const load = (file) => {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
@@ -105,11 +105,11 @@ function makeTray(show) {
   const update = () => {
     const s = samples[samples.length - 1];
     const text = s ? `${s[1].toFixed(1)} W   ↓ ${short(s[3])}   ↑ ${short(s[4])}` : 'Reading…';
-    tray.setToolTip(`Power Monitor: ${text}`);
+    tray.setToolTip(`WattNet: ${text}`);
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: text, enabled: false },
       { type: 'separator' },
-      { label: 'Open Power Monitor', click: show },
+      { label: 'Open WattNet', click: show },
       { label: 'Quit (monitoring continues)', click: () => app.quit() },
     ]));
   };
@@ -121,7 +121,7 @@ function makeTray(show) {
 app.whenReady().then(() => {
   const win = new BrowserWindow({
     width: 1180, height: SHOT ? 1900 : 820, minWidth: 720, minHeight: 560,
-    title: 'Power Monitor', backgroundColor: '#0b1020', autoHideMenuBar: true,
+    title: 'WattNet', backgroundColor: '#0b1020', autoHideMenuBar: true,
     show: !SHOT,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'), offscreen: Boolean(SHOT),

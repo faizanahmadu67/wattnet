@@ -1,15 +1,18 @@
 {
-  "name": "power-monitor",
-  "version": "2.0.0",
+  "name": "wattnet",
+  "version": "1.0.0",
   "private": true,
-  "description": "Power and internet usage since boot",
+  "description": "Power and internet usage since power on",
   "main": "main.js",
-  "desktopName": "local.PowerMonitor.desktop",
+  "desktopName": "wattnet.desktop",
   "scripts": {
     "start": "electron .",
     "test": "node --test"
   },
   "devDependencies": {
     "electron": "^45.8.2"
-  }
+  },
+  "productName": "WattNet",
+  "author": "Faizan Ahmad",
+  "license": "MIT"
 }

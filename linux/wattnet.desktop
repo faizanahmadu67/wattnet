@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=WattNet
+Comment=Electricity and internet used since power on
+Exec=/opt/wattnet/wattnet
+Icon=wattnet
+Categories=System;Monitor;
+StartupWMClass=wattnet
+Terminal=false

@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""WattNet command line: see usage in the terminal, or open the app."""
+import json
+import os
+import sys
+import time
+
+VERSION = "@VERSION@"
+APP = "/opt/wattnet/wattnet"
+LIVE = os.environ.get("WATTNET_LIVE", "/run/wattnet/live.json")
+USAGE = """usage: wattnet [command]
+
+  status    show power and internet used since power on (default)
+  gui       open the WattNet window
+  json      print the raw live data
+  version   print the version"""
+
+
+def size(n):
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1000:
+            return f"{n:.1f} {unit}"
+        n /= 1000
+    return f"{n:.1f} TB"
+
+
+def watts(n):
+    return "not available" if n is None else f"{n:.1f} W"
+
+
+def report(data):
+    now, t = data["now"], data["totals"]
+    up = int(data["uptime"])
+    lines = [
+        ("Uptime", f"{up // 3600}h {up % 3600 // 60:02d}m"),
+        ("Power now", watts(now.get("total_w"))),
+        ("Energy used", f"{t['total_wh']:.1f} Wh measured"),
+        ("Downloaded", size(t.get("net_rx", 0))),
+        ("Uploaded", size(t.get("net_tx", 0))),
+    ]
+    for b in now.get("batteries", []):
+        pct = "?" if b.get("percent") is None else f"{b['percent']:.0f}%"
+        lines.append(("Battery", f"{pct}, {b.get('status', 'Unknown')}"))
+    lines.append(("Source", now.get("source", "-")))
+    return "\n".join(f"{k:<13}{v}" for k, v in lines)
+
+
+def main():
+    command = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if command in ("version", "--version"):
+        print(f"wattnet {VERSION}")
+    elif command == "gui":
+        os.execv(APP, [APP] + sys.argv[2:])
+    elif command in ("status", "json"):
+        try:
+            with open(LIVE, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            sys.exit("No data. Is the service running?  sudo systemctl start wattnet")
+        if command == "json":
+            print(json.dumps(data))
+            return
+        if time.time() - data["time"] > 30:
+            print("Warning: data is old. Check: sudo systemctl status wattnet", file=sys.stderr)
+        print(report(data))
+    else:
+        print(USAGE)
+        sys.exit(0 if command in ("help", "-h", "--help") else 2)
+
+
+if __name__ == "__main__":
+    main()
